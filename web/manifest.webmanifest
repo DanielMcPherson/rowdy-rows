@@ -1,0 +1,13 @@
+{
+  "name": "Rowdy Rows",
+  "short_name": "Rowdy Rows",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#12121a",
+  "theme_color": "#12121a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

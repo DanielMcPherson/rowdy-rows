@@ -9,8 +9,13 @@
     img.onerror = function () { done(R.makeCanvas(1, 1)); };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   };
+  var rot = document.getElementById('rotate');
   function fit() {
     var dpr = Math.min(window.devicePixelRatio || 1, 2), w = window.innerWidth, h = window.innerHeight;
+    // Phones (and short windows) get the phone layout: a shorter screen with bigger cards.
+    var phone = Math.min(w, h) < 560;
+    if (phone !== R.PHONE) { R.setLayout(phone); UI.relayout(); }
+    if (rot) rot.style.display = (h > w && w < 600) ? 'flex' : 'none';
     scale = Math.min(w / R.W, h / R.H);
     var cw = Math.floor(R.W * scale), ch = Math.floor(R.H * scale);
     cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
@@ -20,6 +25,19 @@
     ctx.setTransform(cv.width / R.W, 0, 0, cv.height / R.H, 0, 0);
   }
   window.addEventListener('resize', fit); fit();
+  window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+  // Full screen, where the browser allows it (Android phones and tablets; not iPhone Safari).
+  var de = document.documentElement, fsReq = de.requestFullscreen || de.webkitRequestFullscreen;
+  var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  function goFull() {
+    try {
+      var r = fsReq.call(de);
+      var lock = function () { try { var o = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (o && o.catch) o.catch(function () {}); } catch (e) {} };
+      if (r && r.then) r.then(lock, function () {}); else lock();
+    } catch (e) {}
+  }
+  function fsChange() { UI.canFull = (fsReq && touch && !(document.fullscreenElement || document.webkitFullscreenElement)) ? goFull : null; setTimeout(fit, 200); }
+  document.addEventListener('fullscreenchange', fsChange); document.addEventListener('webkitfullscreenchange', fsChange); fsChange();
 
   // --- tiny synth ---
   var ac = null, muted = false;
@@ -55,6 +73,8 @@
     win: function () { [523, 659, 784, 1046].forEach(function (f, i) { tone(f, 0, 0.18, 'triangle', 0.08, i * 0.12); }); },
   };
   UI.sound = function (n) { if (SFX[n]) SFX[n](); };
+  UI.muted = function () { return muted; };
+  UI.toggleMute = function () { muted = !muted; try { localStorage.setItem('rowdy-muted', muted ? '1' : '0'); } catch (x) {} };
 
   // --- input ---
   var keysWanted = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Quote', 'Backspace'];

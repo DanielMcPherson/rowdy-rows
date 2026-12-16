@@ -59,6 +59,14 @@ Full stats are in `src/sim.js` (`LB.CARDS`).
 - **Pausing:** online, Esc opens a menu but the match keeps running. If nothing arrives from the other browser for a while, the game says so and offers to leave.
 - **Limits:** some strict networks block direct browser links. A TURN relay service would fix that if it comes up.
 
+## Phones
+
+- Any screen whose short side is under 560 CSS pixels gets the phone layout: 1280 x 592 instead of 1280 x 720 (about the shape of a phone held sideways), with the board a little higher and, when one person is playing, one row of 12 bigger cards. Two players sharing a phone get two smaller trays.
+- Held upright, the game shows a "turn your phone sideways" screen.
+- Menus fit the shorter screen; the character gallery is drawn scaled down.
+- Full screen button on Android; on iPhone, Add to Home Screen opens it full screen (a web manifest and icons are included).
+- Sound can be switched off from the pause menu, since phones have no M key.
+
 ## Choices I made
 
 - **Plain JavaScript and canvas, not Godot.** It runs on a Claude page with nothing to install, and the same rules file runs headless in Node for computer-vs-computer balance testing. The rules (`src/sim.js`) and computer player (`src/ai.js`) are kept separate from drawing, so porting the rules to Godot later is a straight translation.

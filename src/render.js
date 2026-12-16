@@ -7,6 +7,11 @@ var R = (typeof R !== 'undefined') ? R : {};
   R.BY = 70;                                  // board top
   R.BH = LB.ROWS * R.CS;
   R.TRAY_Y = 486; R.CARD_W = 96; R.CARD_H = 100; R.CARD_GAP = 8;
+  // Phone layout: a shorter screen (about the shape of a phone held sideways) with one big row of cards.
+  R.PHONE = false;
+  R.setLayout = function (phone) {
+    R.PHONE = !!phone; R.H = phone ? 592 : 720; R.BY = phone ? 62 : 70; R.TRAY_Y = phone ? 478 : 486;
+  };
   R.makeCanvas = null;   // set by host: function (w, h) -> canvas
   R.makeImage = null;    // set by host: function (svgString, onload) -> image
 

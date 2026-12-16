@@ -2,6 +2,8 @@
 var UI = (typeof UI !== 'undefined') ? UI : {};
 (function (UI) {
   var W = R.W, H = R.H;
+  UI.relayout = function () { W = R.W; H = R.H; };
+  UI.canFull = null;   // set by host on devices that can go full screen: function () {}
   UI.TITLE = 'Rowdy Rows';
   var S = UI.s = {
     screen: 'title', mode: 'cpu', level: 'normal', theme: 'tidepool', g: null, ai: [null, null], fx: R.newFx(),
@@ -280,6 +282,7 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
         ctx.lineWidth = 3; ctx.strokeStyle = i === n.typed.length ? '#ffd166' : 'rgba(255,255,255,.35)'; ctx.stroke();
         if (n.typed[i]) R.text(ctx, n.typed[i], bx + 34, y + 70, 52, '#fff', 'center', null, '800');
       }
+      addHit(cx - NET.CODE_LEN * 40, y + 26, NET.CODE_LEN * 80, 84, typeCode);   // tapping the boxes opens the phone's keyboard
       var full = n.typed.length === NET.CODE_LEN;
       button(ctx, 'Join', cx + 20, o.y + 290, 200, 60, full, full ? function () { joinRoom(n.typed); } : null, '#7ae582', 26);
       button(ctx, 'Type or paste', cx - 220, o.y + 290, 200, 60, false, typeCode, null, 20);
@@ -296,11 +299,12 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
   function drawNetOverlay(ctx, th) {
     if (S.ls && S.ls.desync >= 0) R.text(ctx, 'The two games went out of step. Finish this one and start a rematch.', W / 2, 78, 15, '#ff9aa2', 'center', 'rgba(0,0,0,.6)');
     if (S.net.menu) {
-      var o = panel(ctx, 460, 270, th.board.panel);
+      var o = panel(ctx, 460, 280, th.board.panel);
       R.text(ctx, 'Menu', W / 2, o.y + 50, 36, '#fff', 'center');
       R.text(ctx, 'The match keeps running while this is open.', W / 2, o.y + 96, 15, 'rgba(255,255,255,.7)', 'center', null, '600');
       button(ctx, 'Keep playing', W / 2 - 190, o.y + 140, 180, 56, true, function () { S.net.menu = false; }, '#ffd166', 20);
       button(ctx, 'Leave match', W / 2 + 10, o.y + 140, 180, 56, false, toMenu, null, 20);
+      soundButton(ctx, o.y + 208);
     } else if (S.net.stall > 12) {
       var o2 = panel(ctx, 520, 250, th.board.panel);
       wrapC(ctx, 'Nothing has come from your friend\'s browser for a while. Their tab may be hidden, or the connection dropped.', o2.y + 60, 440, 24, 17);
@@ -317,17 +321,27 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
     R.rr(ctx, x, y, w, h, 12); ctx.fillStyle = on ? (col || '#ffd166') : 'rgba(255,255,255,.12)'; ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = on ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.35)'; ctx.stroke();
     R.text(ctx, label, x + w / 2, y + h / 2 + 1, px || 22, on ? '#2b2233' : '#fff', 'center');
-    if (fn) S.hits.push({ x: x, y: y, w: w, h: h, fn: fn });
+    if (fn) addHit(x, y, w, h, fn);
   }
   UI.button = button;
 
+  // Hit areas follow any scaling a screen is drawn with.
+  var HK = { k: 1, ox: 0, oy: 0 };
+  function addHit(x, y, w, h, fn) { S.hits.push({ x: HK.ox + x * HK.k, y: HK.oy + y * HK.k, w: w * HK.k, h: h * HK.k, fn: fn }); }
+  // Draw a screen built for 1280 x 720 scaled down to fit a shorter (phone) screen.
+  function fitted(ctx, draw) {
+    if (H >= 720) return draw();
+    var k = H / 720; HK = { k: k, ox: (W - 1280 * k) / 2, oy: 0 };
+    ctx.save(); ctx.translate(HK.ox, 0); ctx.scale(k, k); draw(); ctx.restore();
+    HK = { k: 1, ox: 0, oy: 0 };
+  }
   UI.draw = function (ctx) {
-    S.hits = [];
+    S.hits = []; HK = { k: 1, ox: 0, oy: 0 };
     var th = T(), tid = S.theme, ready = R.cache[tid] && R.cache[tid].__ready;
     if (!ready) { ctx.fillStyle = '#1b1b24'; ctx.fillRect(0, 0, W, H); R.text(ctx, 'Loading…', W / 2, H / 2, 32, '#fff', 'center'); return; }
     if (S.screen === 'title') return drawTitle(ctx, th, tid);
     if (S.screen === 'lobby') return drawLobby(ctx, th, tid);
-    if (S.screen === 'gallery') return drawGallery(ctx, th, tid);
+    if (S.screen === 'gallery') { ctx.fillStyle = th.board.bg; ctx.fillRect(0, 0, W, H); return fitted(ctx, function () { drawGallery(ctx, th, tid); }); }
     var g = S.g, fx = S.fx;
     ctx.save();
     if (fx.shake > 0) ctx.translate((Math.random() - 0.5) * 10 * fx.shake, (Math.random() - 0.5) * 10 * fx.shake);
@@ -392,33 +406,41 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
     button(ctx, '❚❚', W / 2 + 70, 10, 40, 40, false, function () { if (S.mode === 'net') S.net.menu = true; else S.paused = true; }, null, 16);
   }
 
+  // Where a side's cards go. Wide screen: two trays of 6 x 2. Phone: one big row for a lone player, or two small trays.
+  function trayLayout(p) {
+    var lone = S.mode === 'cpu' || S.mode === 'net';
+    if (!R.PHONE) return { show: true, tx: p === 0 ? 16 : W / 2 + 8, tw: W / 2 - 24, per: 6, cw: R.CARD_W, ch: R.CARD_H, gap: R.CARD_GAP, rgap: 6, label: 14, hint: true };
+    if (lone) return { show: p === me(), tx: 20, tw: W - 40, per: 12, cw: 96, ch: 100, gap: 8, rgap: 6, label: 18, hint: false };
+    return { show: true, tx: p === 0 ? 16 : W / 2 + 8, tw: W / 2 - 24, per: 6, cw: 96, ch: 50, gap: 8, rgap: 4, label: 15, hint: false };
+  }
   function drawTray(ctx, th, tid, g, p) {
-    var tx = p === 0 ? 16 : W / 2 + 8, tw = W / 2 - 24, ty = R.TRAY_Y, side = th.sides[p];
+    var L = trayLayout(p); if (!L.show) return;
+    var tx = L.tx, tw = L.tw, ty = R.TRAY_Y, side = th.sides[p];
     ctx.fillStyle = th.board.panel2; R.rr(ctx, tx - 6, ty - 28, tw + 12, H - ty + 22, 14); ctx.fill();
     var card = S.sel[p], c = g.cards[card], name = th.cards[card].name, P = g.players[p];
     var hint;
     if (!human(p)) hint = S.mode === 'net' ? 'Your friend' : 'Computer';
     else if (S.mode === 'pvp') hint = p === 0 ? 'W A S D move · Q E pick · Space place' : 'Arrows move · , . pick · Enter place';
     else hint = 'Click a card, then your area · keys 1–9 0 - = · Space';
-    if (S.toast[p]) R.text(ctx, S.toast[p].m, tx + tw / 2, ty - 14, 16, '#ffd166', 'center', 'rgba(0,0,0,.5)');
-    else if (human(p)) R.text(ctx, name + ' — ' + th.cards[card].line, tx + 4, ty - 14, 14, '#fff', 'left', null, '600');
-    else R.text(ctx, hint, tx + tw / 2, ty - 14, 14, 'rgba(255,255,255,.6)', 'center');
+    if (S.toast[p]) R.text(ctx, S.toast[p].m, tx + tw / 2, ty - 14, L.label + 2, '#ffd166', 'center', 'rgba(0,0,0,.5)');
+    else if (human(p)) R.text(ctx, L.cw < 96 || (R.PHONE && L.per === 6) ? name : name + ' — ' + th.cards[card].line, tx + 4, ty - 14, L.label, '#fff', 'left', null, '600');
+    else R.text(ctx, hint, tx + tw / 2, ty - 14, L.label, 'rgba(255,255,255,.6)', 'center');
     if (human(p) && !S.toast[p]) {} // hint shown on hover below
     LB.ORDER.forEach(function (k, i) {
-      var col = i % 6, row = Math.floor(i / 6), x = tx + col * (R.CARD_W + R.CARD_GAP) + 2, y = ty + row * (R.CARD_H + 6);
+      var col = i % L.per, row = Math.floor(i / L.per), x = tx + col * (L.cw + L.gap) + 2, y = ty + row * (L.ch + L.rgap), CW = L.cw, CH = L.ch;
       var cc = g.cards[k], cost = LB.cost(g, p, k), can = P.energy >= cost, cd = P.cd[k] / cc.cd, on = S.sel[p] === k && human(p);
-      R.rr(ctx, x, y, R.CARD_W, R.CARD_H, 10);
+      R.rr(ctx, x, y, CW, CH, 10);
       ctx.fillStyle = cc.kind === 'unit' ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.26)'; ctx.fill();
-      if (on) { ctx.lineWidth = 4; ctx.strokeStyle = side.m; ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; R.rr(ctx, x + 4, y + 4, R.CARD_W - 8, R.CARD_H - 8, 7); ctx.stroke(); }
-      var sp = R.sprite(tid, k, p, false);
-      R.drawSprite(ctx, sp, x + R.CARD_W / 2, y + 74, 72, p === 1, 0, can ? 1 : 0.45);
-      if (cd > 0) { ctx.save(); R.rr(ctx, x, y, R.CARD_W, R.CARD_H, 10); ctx.clip(); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x, y, R.CARD_W, R.CARD_H * cd); ctx.restore(); }
-      R.text(ctx, String(cost), x + 8, y + R.CARD_H - 14, 18, can ? '#fff' : '#ff9aa2', 'left', 'rgba(0,0,0,.65)');
-      if (cc.kind === 'unit') { ctx.fillStyle = side.m; ctx.beginPath(); var ax = x + R.CARD_W - 14, ay = y + R.CARD_H - 14, d = LB.dir(p); ctx.moveTo(ax - d * 6, ay - 7); ctx.lineTo(ax + d * 6, ay); ctx.lineTo(ax - d * 6, ay + 7); ctx.fill(); }
-      if (p === me() && human(p)) R.text(ctx, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='][i], x + R.CARD_W - 10, y + 12, 12, 'rgba(255,255,255,.7)', 'center');
-      if (human(p)) S.hits.push({ x: x, y: y, w: R.CARD_W, h: R.CARD_H, fn: function () { S.sel[p] = k; } });
+      if (on) { ctx.lineWidth = 4; ctx.strokeStyle = side.m; ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; R.rr(ctx, x + 4, y + 4, CW - 8, CH - 8, 7); ctx.stroke(); }
+      var sp = R.sprite(tid, k, p, false), ss = Math.min(72, CH * 0.9);
+      R.drawSprite(ctx, sp, x + CW / 2, y + CH * 0.74, ss, p === 1, 0, can ? 1 : 0.45);
+      if (cd > 0) { ctx.save(); R.rr(ctx, x, y, CW, CH, 10); ctx.clip(); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x, y, CW, CH * cd); ctx.restore(); }
+      R.text(ctx, String(cost), x + 8, y + CH - (CH < 70 ? 11 : 14), CH < 70 ? 16 : (R.PHONE ? 22 : 18), can ? '#fff' : '#ff9aa2', 'left', 'rgba(0,0,0,.65)');
+      if (cc.kind === 'unit') { ctx.fillStyle = side.m; ctx.beginPath(); var ax = x + CW - 14, ay = y + CH - (CH < 70 ? 11 : 14), d = LB.dir(p); ctx.moveTo(ax - d * 6, ay - 7); ctx.lineTo(ax + d * 6, ay); ctx.lineTo(ax - d * 6, ay + 7); ctx.fill(); }
+      if (p === me() && human(p) && !R.PHONE) R.text(ctx, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='][i], x + R.CARD_W - 10, y + 12, 12, 'rgba(255,255,255,.7)', 'center');
+      if (human(p)) addHit(x, y, L.cw, L.ch, function () { S.sel[p] = k; });
     });
-    if (human(p)) R.text(ctx, hint, tx + tw / 2, H - 6, 11, 'rgba(255,255,255,.5)', 'center', null, '600');
+    if (human(p) && L.hint) R.text(ctx, hint, tx + tw / 2, H - 6, 11, 'rgba(255,255,255,.5)', 'center', null, '600');
   }
 
   function panel(ctx, w, h, col) {
@@ -428,11 +450,15 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
     return { x: x, y: y };
   }
   function drawPause(ctx, th) {
-    var o = panel(ctx, 420, 260, th.board.panel);
-    R.text(ctx, 'Paused', W / 2, o.y + 56, 40, '#fff', 'center');
-    button(ctx, 'Resume', W / 2 - 170, o.y + 120, 160, 56, true, function () { S.paused = false; }, '#ffd166');
-    button(ctx, 'Main menu', W / 2 + 10, o.y + 120, 160, 56, false, toMenu);
-    R.text(ctx, 'Esc or P to resume', W / 2, o.y + 214, 14, 'rgba(255,255,255,.6)', 'center');
+    var o = panel(ctx, 420, 300, th.board.panel);
+    R.text(ctx, 'Paused', W / 2, o.y + 52, 40, '#fff', 'center');
+    button(ctx, 'Resume', W / 2 - 170, o.y + 104, 160, 56, true, function () { S.paused = false; }, '#ffd166');
+    button(ctx, 'Main menu', W / 2 + 10, o.y + 104, 160, 56, false, toMenu);
+    soundButton(ctx, o.y + 180);
+    R.text(ctx, 'Esc or P to resume', W / 2, o.y + 270, 14, 'rgba(255,255,255,.6)', 'center');
+  }
+  function soundButton(ctx, y) {
+    if (UI.toggleMute) button(ctx, UI.muted() ? 'Sound: off' : 'Sound: on', W / 2 - 90, y, 180, 46, false, UI.toggleMute, null, 18);
   }
   function drawOver(ctx, th, tid, g) {
     var o = panel(ctx, 640, 380, th.board.panel), w = g.winner;
@@ -460,28 +486,29 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
     R.drawBoard(ctx, th, S.now);
     ctx.fillStyle = 'rgba(10,10,20,.55)'; ctx.fillRect(0, 0, W, H);
     // the two sides facing off
-    var lineup = ['gen', 'shooter', 'grunt', 'brute'], i;
+    var lineup = ['gen', 'shooter', 'grunt', 'brute'], i, ph = R.PHONE;
     for (i = 0; i < lineup.length; i++) {
-      var bob = Math.sin(S.now * 3 + i) * 3;
-      R.drawSprite(ctx, R.sprite(tid, lineup[i], 0, false), 110 + i * 88, 340 + bob, 104, false);
-      R.drawSprite(ctx, R.sprite(tid, lineup[i], 1, false), W - 110 - i * 88, 340 + bob, 104, true);
+      var bob = Math.sin(S.now * 3 + i) * 3, lx = ph ? 64 + i * 82 : 110 + i * 88, ly = ph ? 150 : 340, ls = ph ? 96 : 104;
+      R.drawSprite(ctx, R.sprite(tid, lineup[i], 0, false), lx, ly + bob, ls, false);
+      R.drawSprite(ctx, R.sprite(tid, lineup[i], 1, false), W - lx, ly + bob, ls, true);
     }
-    R.text(ctx, UI.TITLE, W / 2, 92, 84, '#fff', 'center', 'rgba(0,0,0,.55)', '800');
-    R.text(ctx, th.name, W / 2, 158, 30, th.sides[0].a, 'center', 'rgba(0,0,0,.5)');
-    R.text(ctx, th.sides[0].name + '  vs  ' + th.sides[1].name, W / 2, 196, 20, '#fff', 'center', 'rgba(0,0,0,.5)', '600');
-    R.text(ctx, th.blurb, W / 2, 228, 16, 'rgba(255,255,255,.85)', 'center', null, '600');
+    R.text(ctx, UI.TITLE, W / 2, ph ? 54 : 92, ph ? 76 : 84, '#fff', 'center', 'rgba(0,0,0,.55)', '800');
+    R.text(ctx, th.name, W / 2, ph ? 112 : 158, ph ? 28 : 30, th.sides[0].a, 'center', 'rgba(0,0,0,.5)');
+    R.text(ctx, th.sides[0].name + '  vs  ' + th.sides[1].name, W / 2, ph ? 146 : 196, 20, '#fff', 'center', 'rgba(0,0,0,.5)', '600');
+    if (!ph) R.text(ctx, th.blurb, W / 2, 228, 16, 'rgba(255,255,255,.85)', 'center', null, '600');
+    if (UI.canFull) button(ctx, 'Full screen', W - 196, 14, 180, 46, false, UI.canFull, null, 18);
     // options
-    var y = 360;
+    var y = ph ? 196 : 360;
     R.text(ctx, 'Play', 250, y + 28, 18, 'rgba(255,255,255,.7)', 'right');
     [['cpu', 'vs Computer'], ['pvp', '2 Players here'], ['net', 'Online'], ['watch', 'Watch 2 CPUs']].forEach(function (m, j) {
       button(ctx, m[1], 270 + j * 190, y, 176, 56, S.mode === m[0], function () { S.mode = m[0]; }, null, 20);
     });
-    y += 74;
+    y += ph ? 72 : 74;
     R.text(ctx, 'Computer', 250, y + 26, 18, 'rgba(255,255,255,.7)', 'right');
     ['easy', 'normal', 'hard'].forEach(function (l, j) {
       button(ctx, l[0].toUpperCase() + l.slice(1), 270 + j * 170, y, 150, 52, S.level === l && S.mode === 'cpu', S.mode === 'cpu' ? function () { S.level = l; } : null);
     });
-    y += 72;
+    y += ph ? 68 : 72;
     R.text(ctx, 'Theme', 250, y + 34, 18, 'rgba(255,255,255,.7)', 'right');
     ART.list.forEach(function (id, j) {
       var T2 = ART.themes[id], x = 270 + j * 190, on = id === S.theme;
@@ -490,9 +517,9 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
       var c2 = R.cache[id];
       if (c2 && c2.__ready) { R.drawSprite(ctx, c2['gen:0:0'], x + 30, y + 66, 56, false); }
       R.text(ctx, T2.name, x + 108, y + 36, 15, '#fff', 'center', 'rgba(0,0,0,.4)');
-      S.hits.push({ x: x, y: y, w: 176, h: 70, fn: function () { S.theme = id; R.loadTheme(id); } });
+      addHit(x, y, 176, 70, function () { S.theme = id; R.loadTheme(id); });
     });
-    y += 96;
+    y += ph ? 90 : 96;
     button(ctx, S.mode === 'net' ? 'Play online' : 'Start!', W / 2 - 130, y, 260, 70, true, startMatch, '#7ae582', S.mode === 'net' ? 30 : 34);
     button(ctx, 'Characters', W / 2 - 330, y + 10, 180, 52, false, function () { S.screen = 'gallery'; });
     button(ctx, 'How to play', W / 2 + 150, y + 10, 180, 52, false, function () { S.help = true; });
@@ -514,14 +541,14 @@ var UI = (typeof UI !== 'undefined') ? UI : {};
     ];
   };
   function drawHelp(ctx, th) {
-    var o = panel(ctx, 980, 640, th.board.panel);
-    R.text(ctx, 'How to play', W / 2, o.y + 40, 34, '#fff', 'center');
-    var y = o.y + 86;
+    var ph = R.PHONE, o = ph ? panel(ctx, 1240, 576, th.board.panel) : panel(ctx, 980, 640, th.board.panel);
+    R.text(ctx, 'How to play', W / 2, o.y + (ph ? 30 : 40), ph ? 30 : 34, '#fff', 'center');
+    var y = o.y + (ph ? 68 : 86);
     UI.helpLines(th).forEach(function (l) {
       R.text(ctx, l[0], o.x + 40, y, 18, th.sides[0].a, 'left');
-      y = wrap(ctx, l[1], o.x + 170, y, 770, 22, 16) + 32;
+      y = wrap(ctx, l[1], o.x + 170, y, ph ? 1030 : 770, ph ? 21 : 22, ph ? 17 : 16) + (ph ? 25 : 32);
     });
-    R.text(ctx, 'Click anywhere to close', W / 2, o.y + 616, 14, 'rgba(255,255,255,.6)', 'center');
+    R.text(ctx, ph ? 'Tap anywhere to close' : 'Click anywhere to close', W / 2, o.y + (ph ? 560 : 616), 14, 'rgba(255,255,255,.6)', 'center');
   }
   function wrap(ctx, s, x, y, w, lh, px) {
     ctx.font = R.font(px, '600'); var words = s.split(' '), line = '';

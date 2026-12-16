@@ -1,4 +1,4 @@
-// Render screens of the game headlessly: node tools/shot.js <theme> <screen> <out.png> [seconds] [mode]
+// Render screens of the game headlessly: [PHONE=1] node tools/shot.js <theme> <screen> <out.png> [seconds] [mode]
 const { createCanvas, Image } = require('@napi-rs/canvas');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
@@ -11,6 +11,7 @@ R.makeCanvas = (w, h) => createCanvas(w, h);
 R.makeImage = (svg, done) => { const im = new Image(); im.src = Buffer.from(svg); setImmediate(() => done(im)); };
 const [theme = 'tidepool', screen = 'play', out = '/tmp/shot.png', secs = '90', mode = 'watch'] = process.argv.slice(2);
 UI.s.theme = theme;
+if (process.env.PHONE) { R.setLayout(true); UI.relayout(); }   // PHONE=1 renders the phone layout
 R.loadTheme(theme, () => {
   const cv = createCanvas(R.W, R.H), ctx = cv.getContext('2d');
   if (screen === 'play' || screen === 'over' || screen === 'pause') {
