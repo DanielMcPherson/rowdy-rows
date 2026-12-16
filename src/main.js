@@ -57,10 +57,10 @@
   UI.sound = function (n) { if (SFX[n]) SFX[n](); };
 
   // --- input ---
-  var keysWanted = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Quote'];
+  var keysWanted = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Quote', 'Backspace'];
   window.addEventListener('keydown', function (e) {
     audio();
-    if (e.code === 'KeyM' && UI.s.screen !== 'title') { muted = !muted; try { localStorage.setItem('rowdy-muted', muted ? '1' : '0'); } catch (x) {} return; }
+    if (e.code === 'KeyM' && UI.s.screen !== 'title' && UI.s.screen !== 'lobby') { muted = !muted; try { localStorage.setItem('rowdy-muted', muted ? '1' : '0'); } catch (x) {} return; }
     if (keysWanted.indexOf(e.code) >= 0) e.preventDefault();
     if (e.repeat && ['Space', 'Enter', 'KeyF'].indexOf(e.code) >= 0) return;
     UI.key(e.code);
@@ -69,7 +69,10 @@
   cv.addEventListener('pointerdown', function (e) { audio(); var p = pos(e); UI.pointer(p.x, p.y, 'down'); e.preventDefault(); });
   cv.addEventListener('pointermove', function (e) { var p = pos(e); UI.pointer(p.x, p.y, 'move'); });
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  window.addEventListener('blur', function () { if (UI.s.screen === 'play') UI.s.paused = true; });
+  window.addEventListener('blur', function () { if (UI.s.screen === 'play' && UI.s.mode !== 'net') UI.s.paused = true; });
+  window.addEventListener('pagehide', function () { NET.leave(); });
+  // An invite link (?room=CODE) joins that room straight away.
+  try { var room = new URLSearchParams(location.search).get('room'); if (room) UI.joinFromLink(room); } catch (e) {}
 
   // --- loop ---
   ART.list.forEach(function (id) { R.loadTheme(id); });

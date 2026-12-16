@@ -3,7 +3,7 @@ const { createCanvas, Image } = require('@napi-rs/canvas');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
 global.module = undefined;
-['sim.js', 'ai.js', 'art.js', 'themes/tidepool.js', 'themes/snowfort.js', 'themes/bugs.js', 'themes/clockwork.js', 'render.js', 'ui.js']
+['sim.js', 'lockstep.js', 'ai.js', 'art.js', 'themes/tidepool.js', 'themes/snowfort.js', 'themes/bugs.js', 'themes/clockwork.js', 'render.js', 'net.js', 'ui.js']
   .forEach(f => vm.runInThisContext(fs.readFileSync(path.join(root, 'src', f), 'utf8'), { filename: f }));
 const ctxv = global;
 const { R, UI, ART } = ctxv;

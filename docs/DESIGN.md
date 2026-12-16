@@ -1,6 +1,6 @@
 # Rowdy Rows — design notes (prototype, Dec 16 2026)
 
-A two-player lane battle game. Each side builds an economy and defences in its home area and sends attackers down five rows to break into the other side's base. Two humans on one keyboard (or mouse/touch), one human against the computer, or two computers.
+A two-player lane battle game. Each side builds an economy and defences in its home area and sends attackers down five rows to break into the other side's base. Two humans on one keyboard (or mouse/touch), two humans online in separate browsers, one human against the computer, or two computers.
 
 ## Rules
 
@@ -50,6 +50,15 @@ Themes only change the art and names. Every theme uses the same numbers, so bala
 
 Full stats are in `src/sim.js` (`LB.CARDS`).
 
+## Online play
+
+- **Rooms:** one player makes a room and gets a 5-character code (no I, O, 0 or 1) and an invite link; the other joins. The room maker plays the left side and picks the theme.
+- **No game server:** PeerJS's free public service introduces the two browsers, then they connect directly over WebRTC.
+- **Lockstep:** both browsers run the same simulation. Each sends only its own moves, tagged with the tick they take effect on, 6 ticks (0.3 s) ahead. A tick runs once both sides' moves for it have arrived. The simulation only uses exact arithmetic, so every browser computes the same result; a checksum is compared every 40 ticks, and the game says so if they ever differ.
+- **Same version:** both browsers must run the same build; if not, they're told to reload.
+- **Pausing:** online, Esc opens a menu but the match keeps running. If nothing arrives from the other browser for a while, the game says so and offers to leave.
+- **Limits:** some strict networks block direct browser links. A TURN relay service would fix that if it comes up.
+
 ## Choices I made
 
 - **Plain JavaScript and canvas, not Godot.** It runs on a Claude page with nothing to install, and the same rules file runs headless in Node for computer-vs-computer balance testing. The rules (`src/sim.js`) and computer player (`src/ai.js`) are kept separate from drawing, so porting the rules to Godot later is a straight translation.
@@ -98,4 +107,6 @@ Each theme's characters are drawn as code (SVG) and pre-rendered. Pieces pop in 
 - `src/art.js` and `src/themes/*.js` artwork and names for each theme
 - `src/render.js` board drawing and effects; `src/ui.js` screens, controls and match loop; `src/main.js` browser setup and sound
 - `tools/build.py` bundles everything into `dist/index.html`
+- `src/lockstep.js` keeps two online games in step; `src/net.js` connects the two browsers (PeerJS, in `vendor/`)
+- `tools/nettest.js` checks two lockstep games stay matched under random lag
 - `tools/balance.js` headless computer-vs-computer matches; `tools/shot.js` and `tools/sheet.js` render screenshots and character sheets (need `@napi-rs/canvas`)
