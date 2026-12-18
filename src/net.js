@@ -56,8 +56,12 @@ var NET = (function () {
     if (c) { try { c.close(); } catch (e) {} }
     if (p) { try { p.destroy(); } catch (e) {} }
   };
+  N.HOME = 'https://danielmcpherson.github.io/rowdy-rows/';
   N.inviteLink = function () {
-    if (typeof location === 'undefined' || !/^https?:/.test(location.protocol)) return '';
+    if (typeof location === 'undefined') return '';
+    // Inside the Android app the page is a local file, so invite links point at the web version.
+    if (location.protocol === 'file:') return N.HOME + '?room=' + N.code;
+    if (!/^https?:/.test(location.protocol)) return '';
     return location.origin + location.pathname + '?room=' + N.code;
   };
   return N;

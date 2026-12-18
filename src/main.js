@@ -36,7 +36,7 @@
       if (r && r.then) r.then(lock, function () {}); else lock();
     } catch (e) {}
   }
-  function fsChange() { UI.canFull = (fsReq && touch && !(document.fullscreenElement || document.webkitFullscreenElement)) ? goFull : null; setTimeout(fit, 200); }
+  function fsChange() { UI.canFull = (fsReq && touch && location.protocol !== 'file:' && !(document.fullscreenElement || document.webkitFullscreenElement)) ? goFull : null; setTimeout(fit, 200); }
   document.addEventListener('fullscreenchange', fsChange); document.addEventListener('webkitfullscreenchange', fsChange); fsChange();
 
   // --- tiny synth ---
